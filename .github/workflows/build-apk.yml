@@ -1,0 +1,25 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify UI file
+        run: ls -la web/index.html
+
+      - name: Package UI artifact
+        run: tar -czf ui-bundle.tar.gz web/index.html
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpn-ui-bundle
+          path: ui-bundle.tar.gz
