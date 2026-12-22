@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Liquid Glass VPN</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #f4f6f8;
+      --muted: rgba(244, 246, 248, 0.62);
+      --glass: rgba(255, 255, 255, 0.08);
+      --glass-border: rgba(255, 255, 255, 0.18);
+      --accent: rgba(210, 224, 240, 0.24);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .app {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: max(24px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom));
+    }
+    .telemetry {
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .bottom-stack {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .status-block {
+      text-align: center;
+    }
+    .status-label {
+      font-size: 32px;
+      font-weight: 600;
+      line-height: 1.1;
+    }
+    .session-summary {
+      margin-top: 6px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    #vpnBtn {
+      width: 168px;
+      height: 168px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.22), var(--glass) 65%);
+      backdrop-filter: blur(18px);
+      color: var(--fg);
+      font-size: 17px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 60px var(--accent);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+    }
+    #vpnBtn:active { transform: scale(0.94); }
+    #vpnBtn[data-connected="true"] {
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.34), rgba(140, 195, 255, 0.22) 70%);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="rippleCanvas"></canvas>
+  <main class="app">
+    <div id="telemetry" class="telemetry">PING -- ms · UI PREVIEW</div>
+    <div id="bottomStack" class="bottom-stack">
+      <div class="status-block">
+        <div id="statusLabel" class="status-label">Отключено</div>
+        <div id="sessionSummary" class="session-summary">Добро пожаловать</div>
+      </div>
+      <button id="vpnBtn" type="button" data-connected="false">Включить</button>
+    </div>
+  </main>
+  <script>
+    const canvas = document.getElementById("rippleCanvas");
+    const ctx = canvas.getContext("2d");
+    const btn = document.getElementById("vpnBtn");
+    const statusLabel = document.getElementById("statusLabel");
+    const sessionSummary = document.getElementById("sessionSummary");
+    const telemetry = document.getElementById("telemetry");
+
+    let ripples = [];
+    let connected = false;
+    let timerId = null;
+    let seconds = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = innerWidth * dpr;
+      canvas.height = innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    addEventListener("resize", resize);
+
+    function spawnRipple(x, y) {
+      const maxR = Math.hypot(innerWidth, innerHeight);
+      ripples.push({ x, y, r: 24, maxR, start: performance.now(), duration: 1000 });
+    }
+
+    function frame(now) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ripples = ripples.filter((rp) => {
+        const t = (now - rp.start) / rp.duration;
+        if (t >= 1) return false;
+        const ease = 1 - Math.pow(1 - t, 2);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r + (rp.maxR - rp.r) * ease, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(220, 232, 245, ${(1 - t) * 0.32})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        return true;
+      });
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    btn.addEventListener("click", () => {
+      connected = !connected;
+      btn.dataset.connected = String(connected);
+      btn.textContent = connected ? "Выключить" : "Включить";
+      statusLabel.textContent = connected ? "Включено" : "Отключено";
+
+      const rect = btn.getBoundingClientRect();
+      spawnRipple(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+      clearInterval(timerId);
+      if (connected) {
+        seconds = 0;
+        sessionSummary.textContent = "Сессия 00:00";
+        telemetry.textContent = "PING 24 ms · TUN READY";
+        timerId = setInterval(() => {
+          seconds += 1;
+          sessionSummary.textContent = `Сессия ${formatTime(seconds)}`;
+        }, 1000);
+      } else {
+        sessionSummary.textContent = "Добро пожаловать";
+        telemetry.textContent = "PING -- ms · UI PREVIEW";
+      }
+    });
+  </script>
+</body>
+</html>
